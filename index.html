@@ -61,7 +61,6 @@
     .btn:active { opacity: 0.75; }
     .btn-primary { background: var(--red); color: #fff; }
     .btn-blue { background: rgba(10,132,255,0.18); color: var(--blue); }
-    .btn-green { background: var(--green); color: #000; }
     .btn-danger { background: rgba(255,69,58,0.18); color: var(--red); }
     .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
 
@@ -495,7 +494,7 @@
     let html = `<div class="row" style="margin-bottom:8px;">
       <div>
         <h2 style="margin:0;">${pretty} · <span style="color:${rt ? rt.color : '#fff'}">${rt ? esc(rt.name) : 'Rutina'}</span></h2>
-        <div class="last-hint">Peso en kg por lado${w.finished ? ' · <span style="color:var(--green);font-weight:600;">✓ Sesión guardada</span>' : ''}</div>
+        <div class="last-hint">Peso en kg por lado</div>
       </div>
       <div class="row-wrap">
         <button class="btn btn-sm btn-blue" onclick="openAddExToDay()">+ Ejercicio</button>
@@ -536,12 +535,6 @@
       });
       html += `</div>`;
     });
-
-    html += `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px;">
-      <button class="btn ${w.finished ? 'btn-sm' : 'btn-green'}" style="width:100%;" onclick="finishDaySession()">
-        ${w.finished ? '✓ Actualizar y volver a guardar sesión' : '✓ Guardar y terminar sesión'}
-      </button>
-    </div>`;
 
     box.innerHTML = html;
   }
@@ -621,17 +614,6 @@
   function updateSet(ei, si, field, val) {
     data.workouts[selectedDate].entries[ei].sets[si][field] = val;
     saveData();
-  }
-
-  function finishDaySession() {
-    const w = data.workouts[selectedDate];
-    if (!w) return;
-    pushUndo('finalizar sesión');
-    w.finished = true;
-    w.finishedAt = new Date().toISOString();
-    saveData();
-    renderCalendar();
-    renderDayDetail();
   }
 
   function removeDayWorkout() {
