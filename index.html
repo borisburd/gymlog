@@ -26,6 +26,13 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
       padding-bottom: 84px;
     }
+    .topbar {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      min-height: 28px;
+      margin-bottom: 4px;
+    }
     .app { max-width: 560px; margin: 0 auto; padding: 14px 14px 24px; }
     h1 { font-size: 28px; margin: 4px 0 12px; font-weight: 700; letter-spacing: -0.4px; }
     h2 { font-size: 18px; margin: 0 0 10px; font-weight: 600; }
@@ -167,6 +174,9 @@
 </head>
 <body>
 <div class="app">
+  <div class="topbar">
+    <button class="btn btn-sm hidden" id="undo-btn" onclick="undoLastAction()">↺ Deshacer</button>
+  </div>
   <!-- CALENDARIO -->
   <section id="view-calendar">
     <h1>Calendario</h1>
@@ -326,6 +336,35 @@
   let draftExercises = [];
   let dragFromIndex = null;
   let dragOverIndex = null;
+  const UNDO_LIMIT = 15;
+  let undoStack = [];
+
+  function pushUndo(label = '') {
+    undoStack.push({ label, snapshot: JSON.stringify(data) });
+    if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+    updateUndoButton();
+  }
+
+  function updateUndoButton() {
+    const btn = document.getElementById('undo-btn');
+    if (!btn) return;
+    btn.classList.toggle('hidden', undoStack.length === 0);
+    btn.title = undoStack.length ? `Deshacer: ${undoStack[undoStack.length - 1].label}` : '';
+  }
+
+  function undoLastAction() {
+    const last = undoStack.pop();
+    if (!last) return;
+    data = JSON.parse(last.snapshot);
+    saveData();
+    updateUndoButton();
+
+    const activeTab = document.querySelector('.tab-btn.active')?.dataset.tab || 'calendar';
+    if (activeTab === 'calendar') { renderCalendar(); renderDayDetail(); }
+    if (activeTab === 'routines') { renderRoutines(); }
+    if (activeTab === 'progress') { populateProgressSelect(); renderProgress(); }
+    if (activeTab === 'body') { renderBody(); }
+  }
 
   function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
   function esc(s) { return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
@@ -566,6 +605,7 @@
   function removeSet(ei, si) {
     const sets = data.workouts[selectedDate].entries[ei].sets;
     if (sets.length <= 1) return;
+    pushUndo('eliminar serie');
     sets.splice(si, 1);
     saveData();
     renderDayDetail();
@@ -578,6 +618,7 @@
 
   function removeDayWorkout() {
     if (!confirm('¿Quitar la rutina de este día?')) return;
+    pushUndo('quitar rutina del día');
     delete data.workouts[selectedDate];
     saveData();
     renderCalendar();
@@ -728,6 +769,7 @@
     });
 
     if (editingRoutineId) {
+      pushUndo('editar rutina');
       const rt = rtById(editingRoutineId);
       rt.name = name; rt.color = color; rt.exerciseIds = finalIds;
     } else {
@@ -748,6 +790,7 @@
     const rt = rtById(rtId);
     if (!rt) return;
     if (!confirm(`¿Eliminar la rutina "${rt.name}"?`)) return;
+    pushUndo('eliminar rutina');
     data.routines = data.routines.filter(r => r.id !== rtId);
     saveData();
     renderRoutines();
@@ -958,6 +1001,7 @@
   }
 
   function deleteBodyWeight(dt) {
+    pushUndo('eliminar pesaje');
     data.bodyWeights = data.bodyWeights.filter(b => b.date !== dt);
     saveData();
     renderBody();
@@ -1023,6 +1067,8 @@
         if (!parsed.routines) throw new Error();
         data = parsed;
         if (!data.exercises) data.exercises = [];
+        undoStack = [];
+        updateUndoButton();
         saveData();
         switchTab('calendar');
         alert('Backup importado.');
@@ -1033,6 +1079,7 @@
 
   function clearAllData() {
     if (!confirm('¿Borrar todos tus datos locales?')) return;
+    pushUndo('borrar todo');
     data = defaultData();
     saveData();
     switchTab('calendar');
