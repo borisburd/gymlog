@@ -144,6 +144,25 @@
     }
     .check-row:first-child { border-top: none; padding-top: 4px; }
     .check-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--red); flex-shrink: 0; }
+    .drag-handle {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--card2);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      flex-shrink: 0;
+      font-size: 14px;
+      letter-spacing: -2px;
+    }
+    .drag-handle:active { cursor: grabbing; color: #fff; }
+    .list-item.dragging { opacity: 0.45; }
+    .list-item.drag-over { border-top: 2px solid var(--blue); }
   </style>
 </head>
 <body>
@@ -300,11 +319,13 @@
   let data = loadData();
   let viewDate = new Date();
   let selectedDate = todayStr();
-  let pendingRoutineId = null; // rutina elegida en el paso de selección de ejercicios
+  let pendingRoutineId = null;
   let progressMode = 'exercise';
   let progressMetric = 'e1rm';
   let editingRoutineId = null;
-  let draftExercises = []; // copia temporal al crear/editar una rutina
+  let draftExercises = [];
+  let dragFromIndex = null;
+  let dragOverIndex = null;
 
   function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
   function esc(s) { return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
@@ -366,7 +387,6 @@
     renderDayDetail();
   }
 
-  // Busca hacia atrás la ÚLTIMA vez que se hizo ese ejercicio puntual (sin importar en qué sesión)
   function getLastSessionSets(exerciseId, beforeDate) {
     const dates = Object.keys(data.workouts).filter(d => d < beforeDate).sort().reverse();
     for (const d of dates) {
@@ -390,7 +410,6 @@
     const [yy, mm, dd] = selectedDate.split('-');
     const pretty = `${dd}/${mm}/${yy}`;
 
-    // Paso 2 al crear sesión: elegir qué ejercicios de esa rutina se hacen hoy
     if (!w && pendingRoutineId) {
       const rt = rtById(pendingRoutineId);
       if (!rt) { pendingRoutineId = null; renderDayDetail(); return; }
@@ -422,7 +441,6 @@
       return;
     }
 
-    // Paso 1: día vacío, elegir rutina
     if (!w) {
       const btns = data.routines.map(r =>
         `<button class="btn" style="border-left:4px solid ${r.color}" onclick="pickRoutineForDay('${r.id}')">${esc(r.name)}</button>`
@@ -433,7 +451,6 @@
       return;
     }
 
-    // Sesión activa o pasada
     const rt = rtById(w.routineId);
     let html = `<div class="row" style="margin-bottom:8px;">
       <div>
@@ -458,7 +475,6 @@
             <div class="last-hint">${lastTxt}</div>
           </div>
           <div class="row-wrap">
-            ${last ? `<button class="btn btn-sm btn-blue" onclick="copyLastSets(${ei})">Copiar última</button>` : ''}
             <button class="btn btn-sm" onclick="addSet(${ei})">+ Serie</button>
           </div>
         </div>
@@ -501,7 +517,7 @@
       routineId: rtId,
       entries: selected.map(eid => {
         const last = getLastSessionSets(eid, selectedDate);
-        const count = last ? last.sets.length : 3;
+        const count = last ? last.sets.length : 1;
         return { exerciseId: eid, sets: Array.from({ length: count }, () => ({ weight: '', reps: '' })) };
       })
     };
@@ -526,7 +542,7 @@
     if (isNaN(idx) || idx < 0 || idx >= available.length) return;
     const eid = available[idx];
     const last = getLastSessionSets(eid, selectedDate);
-    const count = last ? last.sets.length : 3;
+    const count = last ? last.sets.length : 1;
     w.entries.push({ exerciseId: eid, sets: Array.from({ length: count }, () => ({ weight: '', reps: '' })) });
     saveData();
     renderDayDetail();
@@ -568,7 +584,7 @@
     renderDayDetail();
   }
 
-  /* ---- RUTINAS (cada rutina con sus propios ejercicios) ---- */
+  /* ---- RUTINAS ---- */
   function renderRoutines() {
     const list = document.getElementById('routines-list');
     if (!data.routines.length) {
@@ -623,7 +639,8 @@
       return;
     }
     box.innerHTML = draftExercises.map((e, i) => `
-      <div class="list-item">
+      <div class="list-item" data-drag-idx="${i}">
+        <span class="drag-handle" title="Arrastrar para reordenar" onpointerdown="startDraftDrag(event, ${i})">⋮</span>
         <strong style="flex:1">${esc(e.name)}</strong>
         <div class="row-wrap" style="flex-shrink:0;">
           <button class="btn btn-sm btn-blue" onclick="renameDraftExercise(${i})">Editar</button>
@@ -631,6 +648,43 @@
         </div>
       </div>
     `).join('');
+  }
+
+  function startDraftDrag(e, idx) {
+    e.preventDefault();
+    dragFromIndex = idx;
+    dragOverIndex = idx;
+    const box = document.getElementById('rf-ex-list');
+    const items = Array.from(box.querySelectorAll('.list-item'));
+    if (items[idx]) items[idx].classList.add('dragging');
+
+    const onMove = (ev) => {
+      const targetEl = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.list-item');
+      items.forEach(el => el.classList.remove('drag-over'));
+      if (!targetEl || !box.contains(targetEl)) return;
+      const overIdx = Number(targetEl.dataset.dragIdx);
+      if (Number.isNaN(overIdx)) return;
+      dragOverIndex = overIdx;
+      targetEl.classList.add('drag-over');
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+
+      if (dragFromIndex !== null && dragOverIndex !== null && dragFromIndex !== dragOverIndex) {
+        const [moved] = draftExercises.splice(dragFromIndex, 1);
+        draftExercises.splice(dragOverIndex, 0, moved);
+      }
+      dragFromIndex = null;
+      dragOverIndex = null;
+      renderDraftExercises();
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   }
 
   function addDraftExercise() {
@@ -666,7 +720,6 @@
     const color = document.getElementById('rf-color').value;
     if (!name) return alert('Poné un nombre para la rutina.');
 
-    // Actualiza o crea los ejercicios dentro de data.exercises preservando los IDs (para no perder historial)
     const finalIds = draftExercises.map(de => {
       const existing = data.exercises.find(e => e.id === de.id);
       if (existing) existing.name = de.name;
