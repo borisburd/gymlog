@@ -30,9 +30,21 @@
       display: flex;
       justify-content: flex-end;
       align-items: center;
+      gap: 8px;
       min-height: 28px;
       margin-bottom: 4px;
     }
+    .save-status {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.05);
+      transition: opacity 0.25s ease;
+    }
+    .save-status.ok { color: var(--green); }
+    .save-status.err { color: var(--red); background: rgba(255,69,58,0.18); }
     .app { max-width: 560px; margin: 0 auto; padding: 14px 14px 24px; }
     h1 { font-size: 28px; margin: 4px 0 12px; font-weight: 700; letter-spacing: -0.4px; }
     h2 { font-size: 18px; margin: 0 0 10px; font-weight: 600; }
@@ -61,6 +73,7 @@
     .btn:active { opacity: 0.75; }
     .btn-primary { background: var(--red); color: #fff; }
     .btn-blue { background: rgba(10,132,255,0.18); color: var(--blue); }
+    .btn-green { background: var(--green); color: #000; }
     .btn-danger { background: rgba(255,69,58,0.18); color: var(--red); }
     .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
 
@@ -175,6 +188,7 @@
 <body>
 <div class="app">
   <div class="topbar">
+    <span class="save-status hidden" id="save-status"></span>
     <button class="btn btn-sm hidden" id="undo-btn" onclick="undoLastAction()">↺ Deshacer</button>
   </div>
   <!-- CALENDARIO -->
@@ -199,18 +213,6 @@
     </div>
     <div id="routine-form-card" class="card hidden"></div>
     <div class="card" id="routines-list"></div>
-    <div class="card">
-      <h3>Datos locales</h3>
-      <div class="row-wrap">
-        <button class="btn btn-sm btn-blue" onclick="loadSampleData()">Cargar ejemplo</button>
-        <button class="btn btn-sm" onclick="exportData()">Exportar JSON</button>
-        <label class="btn btn-sm" style="margin:0;color:#fff;cursor:pointer;">
-          Importar JSON
-          <input type="file" accept=".json" style="display:none" onchange="importData(event)" />
-        </label>
-        <button class="btn btn-sm btn-danger" onclick="clearAllData()">Borrar todo</button>
-      </div>
-    </div>
   </section>
 
   <!-- PROGRESO -->
@@ -246,14 +248,15 @@
     <div class="card">
       <h3>Perfil físico</h3>
       <div class="grid-2">
-        <div><label>Altura (cm)</label><input type="number" id="prof-height" onchange="saveProfile()" /></div>
-        <div><label>Peso inicial (kg)</label><input type="number" step="0.1" id="prof-weight" onchange="saveProfile()" /></div>
-        <div><label>Días / semana</label><input type="number" id="prof-days" min="1" max="7" onchange="saveProfile()" /></div>
-        <div><label>Obj. ganancia (%/sem)</label><input type="number" step="0.05" id="prof-gain" onchange="saveProfile()" /></div>
+        <div><label>Altura (cm)</label><input type="number" id="prof-height" placeholder="—" onchange="saveProfile()" /></div>
+        <div><label>Peso inicial (kg)</label><input type="number" step="0.1" id="prof-weight" placeholder="—" onchange="saveProfile()" /></div>
+        <div><label>Días / semana</label><input type="number" id="prof-days" min="1" max="7" placeholder="—" onchange="saveProfile()" /></div>
+        <div><label>Obj. ganancia (%/sem)</label><input type="number" step="0.05" id="prof-gain" placeholder="—" onchange="saveProfile()" /></div>
       </div>
       <div style="margin-top:10px;">
         <label>Nivel de experiencia</label>
         <select id="prof-level" onchange="saveProfile()">
+          <option value="">Sin definir</option>
           <option value="principiante">Principiante (~1.2%/sem en 1RM est.)</option>
           <option value="intermedio">Intermedio (~0.65%/sem en 1RM est.)</option>
           <option value="avanzado">Avanzado (~0.3%/sem en 1RM est.)</option>
@@ -274,8 +277,15 @@
       </div>
     </div>
     <div class="card">
-      <h3>Historial de pesajes</h3>
-      <div id="bw-list"></div>
+      <h3>Datos locales</h3>
+      <div class="row-wrap">
+        <button class="btn btn-sm" onclick="exportData()">Exportar JSON</button>
+        <label class="btn btn-sm" style="margin:0;color:#fff;cursor:pointer;">
+          Importar JSON
+          <input type="file" accept=".json" style="display:none" onchange="importData(event)" />
+        </label>
+        <button class="btn btn-sm btn-danger" onclick="clearAllData()">Borrar todo</button>
+      </div>
     </div>
   </section>
 </div>
@@ -308,7 +318,7 @@
       exercises: [],
       routines: [],
       workouts: {},
-      profile: { heightCm: 190, initialWeightKg: 72, daysPerWeek: 5, level: 'intermedio', weeklyGainPct: 0.35 },
+      profile: { heightCm: '', initialWeightKg: '', daysPerWeek: '', level: '', weeklyGainPct: '' },
       bodyWeights: []
     };
   }
@@ -366,7 +376,38 @@
     if (activeTab === 'body') { renderBody(); }
   }
 
-  function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+  let saveAlertShown = false;
+  let saveStatusTimer = null;
+
+  function setSaveStatus(kind, text) {
+    const el = document.getElementById('save-status');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'save-status ' + kind;
+    el.classList.remove('hidden');
+    clearTimeout(saveStatusTimer);
+    if (kind === 'ok') {
+      saveStatusTimer = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 1800);
+    }
+  }
+
+  function saveData() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      setSaveStatus('ok', 'Guardado');
+      return true;
+    } catch (err) {
+      console.error('Error guardando en localStorage:', err);
+      setSaveStatus('err', 'Error al guardar');
+      if (!saveAlertShown) {
+        saveAlertShown = true;
+        alert('No se pudo guardar en localStorage. Exportá un JSON para no perder tus datos.');
+      }
+      return false;
+    }
+  }
   function esc(s) { return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
   function exName(id) { return (data.exercises.find(e => e.id === id) || {}).name || 'Ejercicio'; }
   function rtById(id) { return data.routines.find(r => r.id === id); }
@@ -502,11 +543,15 @@
       </div>
     </div>`;
 
+    const canRemoveExercise = w.entries.length > 1;
     w.entries.forEach((entry, ei) => {
       const last = getLastSessionSets(entry.exerciseId, selectedDate);
       const lastTxt = last
         ? `Última vez (${formatShortDate(last.date)}): ` + last.sets.map(s => `${s.weight}×${s.reps}`).join(', ')
         : 'Sin registro previo';
+      const removeExBtn = (canRemoveExercise && ei > 0)
+        ? `<button class="btn btn-sm btn-danger" title="Quitar ejercicio del día" onclick="removeDayExercise(${ei})">×</button>`
+        : '';
       html += `<div class="ex-block">
         <div class="row">
           <div>
@@ -515,6 +560,7 @@
           </div>
           <div class="row-wrap">
             <button class="btn btn-sm" onclick="addSet(${ei})">+ Serie</button>
+            ${removeExBtn}
           </div>
         </div>
         <div class="set-row" style="margin-top:6px;">
@@ -524,17 +570,23 @@
           <div></div>
         </div>`;
 
+      const canRemoveSet = entry.sets.length > 1;
       entry.sets.forEach((s, si) => {
         const ph = last && last.sets[si] ? last.sets[si] : { weight: '', reps: '' };
+        const delBtn = (canRemoveSet && si > 0)
+          ? `<button class="btn btn-sm btn-danger" onclick="removeSet(${ei},${si})">×</button>`
+          : `<span></span>`;
         html += `<div class="set-row">
           <div class="set-idx">${si + 1}</div>
           <input type="number" step="0.5" placeholder="${ph.weight !== '' ? ph.weight : '0'}" value="${s.weight}" oninput="updateSet(${ei},${si},'weight',this.value)" />
           <input type="number" placeholder="${ph.reps !== '' ? ph.reps : '0'}" value="${s.reps}" oninput="updateSet(${ei},${si},'reps',this.value)" />
-          <button class="btn btn-sm btn-danger" onclick="removeSet(${ei},${si})">×</button>
+          ${delBtn}
         </div>`;
       });
       html += `</div>`;
     });
+
+
 
     box.innerHTML = html;
   }
@@ -599,6 +651,16 @@
   function addSet(ei) {
     data.workouts[selectedDate].entries[ei].sets.push({ weight: '', reps: '' });
     saveData();
+    renderDayDetail();
+  }
+
+  function removeDayExercise(ei) {
+    const w = data.workouts[selectedDate];
+    if (!w || !w.entries[ei]) return;
+    pushUndo('quitar ejercicio del día');
+    w.entries.splice(ei, 1);
+    saveData();
+    renderCalendar();
     renderDayDetail();
   }
 
@@ -833,7 +895,8 @@
   function weeklyRateForLevel() {
     const lv = data.profile.level || 'intermedio';
     let base = lv === 'principiante' ? 0.012 : (lv === 'avanzado' ? 0.003 : 0.0065);
-    const freqFactor = Math.min(1.2, Math.max(0.7, (Number(data.profile.daysPerWeek) || 4) / 4));
+    const days = Number(data.profile.daysPerWeek);
+    const freqFactor = days > 0 ? Math.min(1.2, Math.max(0.7, days / 4)) : 1;
     return base * freqFactor;
   }
 
@@ -953,7 +1016,7 @@
       const [, mm, dd] = b.date.split('-');
       return { date: b.date, label: `${dd}/${mm}`, val: Number(b.weight) };
     });
-    const pct = (Number(data.profile.weeklyGainPct) || 0.35) / 100;
+    const pct = (Number(data.profile.weeklyGainPct) || 0) / 100;
     const expPts = [];
     if (pts.length) {
       const t0 = new Date(pts[0].date).getTime();
@@ -980,10 +1043,14 @@
   }
 
   function saveProfile() {
-    data.profile.heightCm = Number(document.getElementById('prof-height').value) || 190;
-    data.profile.initialWeightKg = Number(document.getElementById('prof-weight').value) || 72;
-    data.profile.daysPerWeek = Number(document.getElementById('prof-days').value) || 5;
-    data.profile.weeklyGainPct = Number(document.getElementById('prof-gain').value) || 0.35;
+    const h = document.getElementById('prof-height').value;
+    const w = document.getElementById('prof-weight').value;
+    const d = document.getElementById('prof-days').value;
+    const g = document.getElementById('prof-gain').value;
+    data.profile.heightCm = h === '' ? '' : Number(h);
+    data.profile.initialWeightKg = w === '' ? '' : Number(w);
+    data.profile.daysPerWeek = d === '' ? '' : Number(d);
+    data.profile.weeklyGainPct = g === '' ? '' : Number(g);
     data.profile.level = document.getElementById('prof-level').value;
     saveData();
     renderBody();
@@ -1007,48 +1074,7 @@
     renderBody();
   }
 
-  /* ---- DATOS EJEMPLO & BACKUP ---- */
-  function loadSampleData() {
-    data = {
-      exercises: [
-        { id: 'ex_bench', name: 'Bench Press' },
-        { id: 'ex_peck', name: 'Peck Deck' },
-        { id: 'ex_tricep_p', name: 'Tricep Polea' },
-        { id: 'ex_tricep_o', name: 'Tricep Overhead' },
-        { id: 'ex_lat', name: 'Lateral Raises' },
-        { id: 'ex_trow', name: 'T Row' },
-        { id: 'ex_pulldown', name: 'Jalón al Pecho' },
-        { id: 'ex_preacher', name: 'Preacher Curl' },
-        { id: 'ex_hammer', name: 'Martillo' },
-        { id: 'ex_rear', name: 'Rear Delt' }
-      ],
-      routines: [
-        { id: 'rt_push', name: 'Push', color: '#0A84FF', exerciseIds: ['ex_bench','ex_peck','ex_tricep_p','ex_tricep_o','ex_lat'] },
-        { id: 'rt_pull', name: 'Pull', color: '#30D158', exerciseIds: ['ex_trow','ex_pulldown','ex_preacher','ex_hammer','ex_rear'] }
-      ],
-      workouts: {},
-      profile: data.profile || defaultData().profile,
-      bodyWeights: []
-    };
-    const now = new Date();
-    const iso = d => d.toISOString().slice(0, 10);
-    for (let w = 5; w >= 0; w--) {
-      const dPush = new Date(now); dPush.setDate(now.getDate() - w * 7 - 2);
-      const dBw = new Date(now); dBw.setDate(now.getDate() - w * 7);
-      const prog = 5 - w;
-      const entries = [
-        { exerciseId: 'ex_bench', sets: [{ weight: 30 + prog, reps: 8 }, { weight: 30 + prog, reps: 7 }] },
-        { exerciseId: 'ex_lat', sets: [{ weight: 8, reps: 12 + prog }, { weight: 8, reps: 12 }] }
-      ];
-      if (w % 2 === 0) entries.push({ exerciseId: 'ex_peck', sets: [{ weight: 25 + prog, reps: 10 }] });
-      data.workouts[iso(dPush)] = { routineId: 'rt_push', entries };
-      data.bodyWeights.push({ date: iso(dBw), weight: Number((72 + prog * 0.25).toFixed(1)) });
-    }
-    saveData();
-    switchTab('calendar');
-    alert('Historial de ejemplo cargado.');
-  }
-
+  /* ---- BACKUP ---- */
   function exportData() {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
