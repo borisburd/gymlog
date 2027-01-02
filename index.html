@@ -76,6 +76,9 @@
     .btn-green { background: var(--green); color: #000; }
     .btn-danger { background: rgba(255,69,58,0.18); color: var(--red); }
     .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    .btn-finish { width: 100%; padding: 13px 16px; font-size: 15px; margin-top: 14px; }
+    .btn-finish:disabled { color: #636366; background: #1c1c1e; border: 1px solid var(--line); cursor: not-allowed; opacity: 0.9; }
+    .btn-finish:disabled:active { opacity: 0.9; }
 
     input, select {
       background: #121214;
@@ -606,6 +609,20 @@
     }
 
     const rt = rtById(w.routineId);
+    if (w.finished) {
+      const totalSets = (w.entries || []).reduce((acc, e) => acc + (e.sets ? e.sets.length : 0), 0);
+      box.innerHTML = `<div class="row" style="margin-bottom:8px;">
+        <div>
+          <h2 style="margin:0;">${pretty} · <span style="color:${rt ? rt.color : '#fff'}">${rt ? esc(rt.name) : 'Rutina'}</span></h2>
+          <div class="last-hint">Sesión guardada · ${(w.entries || []).length} ejercicios · ${totalSets} series</div>
+        </div>
+        <div class="row-wrap">
+          <button class="btn btn-sm" onclick="reopenDayWorkout()">Editar</button>
+          <button class="btn btn-sm btn-danger" onclick="removeDayWorkout()">Quitar</button>
+        </div>
+      </div>`;
+      return;
+    }
     let html = `<div class="row" style="margin-bottom:8px;">
       <div>
         <h2 style="margin:0;">${pretty} · <span style="color:${rt ? rt.color : '#fff'}">${rt ? esc(rt.name) : 'Rutina'}</span></h2>
@@ -660,7 +677,8 @@
       html += `</div>`;
     });
 
-
+    const canFinish = isDayWorkoutComplete(w);
+    html += `<button id="finish-session-btn" class="btn btn-finish" ${canFinish ? '' : 'disabled'} onclick="finishDayWorkout()">Guardar y terminar sesión</button>`;
 
     box.innerHTML = html;
   }
@@ -747,9 +765,24 @@
     renderDayDetail();
   }
 
+  function isDayWorkoutComplete(w) {
+    if (!w || !w.entries || !w.entries.length) return false;
+    return w.entries.every(e =>
+      e.sets && e.sets.length > 0 &&
+      e.sets.every(s => String(s.weight).trim() !== '' && String(s.reps).trim() !== '')
+    );
+  }
+
+  function updateFinishButtonState() {
+    const btn = document.getElementById('finish-session-btn');
+    if (!btn) return;
+    btn.disabled = !isDayWorkoutComplete(data.workouts[selectedDate]);
+  }
+
   function updateSet(ei, si, field, val) {
     data.workouts[selectedDate].entries[ei].sets[si][field] = val;
     saveData();
+    updateFinishButtonState();
   }
 
   function removeDayWorkout() {
@@ -758,6 +791,25 @@
     delete data.workouts[selectedDate];
     saveData();
     renderCalendar();
+    renderDayDetail();
+  }
+
+  function finishDayWorkout() {
+    const w = data.workouts[selectedDate];
+    if (!w || !isDayWorkoutComplete(w)) return;
+    w.finished = true;
+    w.finishedAt = new Date().toISOString();
+    saveData();
+    switchTab('calendar');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function reopenDayWorkout() {
+    const w = data.workouts[selectedDate];
+    if (!w) return;
+    delete w.finished;
+    delete w.finishedAt;
+    saveData();
     renderDayDetail();
   }
 
