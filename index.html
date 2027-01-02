@@ -315,11 +315,85 @@
 
   function defaultData() {
     return {
-      exercises: [],
-      routines: [],
-      workouts: {},
-      profile: { heightCm: '', initialWeightKg: '', daysPerWeek: '', level: '', weeklyGainPct: '' },
-      bodyWeights: []
+      "exercises": [
+        { "id": "ex_1798743106784", "name": "Bench Press" },
+        { "id": "ex_1798743122768", "name": "Peck Deck" },
+        { "id": "ex_1798743129658", "name": "Tricep Polea" },
+        { "id": "ex_1798743134468", "name": "Tricep Overhead" },
+        { "id": "ex_1798743141170", "name": "Lateral Raises" },
+        { "id": "ex_1798743223313", "name": "T Row" },
+        { "id": "ex_1798743229624", "name": "Jalón al Pecho" },
+        { "id": "ex_1798743238381", "name": "Preacher Curl" },
+        { "id": "ex_1798743241462", "name": "Martillo" },
+        { "id": "ex_1798743253715", "name": "Rear Delt" },
+        { "id": "ex_1798743300529", "name": "Leg Press" },
+        { "id": "ex_1798743318014", "name": "Leg Extension" },
+        { "id": "ex_1798743324040", "name": "Femoral acostado" },
+        { "id": "ex_1798743332037", "name": "Gemelos parado" },
+        { "id": "ex_1798743343419", "name": "Aductores" },
+        { "id": "ex_1798744610586_65", "name": "Smith Incline Bench Press" },
+        { "id": "ex_1798744658092_533", "name": "Péndulo" },
+        { "id": "ex_1798744662558_164", "name": "Hack Squat" },
+        { "id": "ex_1798864246181_652", "name": "Abdominales en máquina" },
+        { "id": "ex_1798864260136_574", "name": "Bicep en polea" }
+      ],
+      "routines": [
+        {
+          "id": "rt_1798742905823",
+          "name": "Push",
+          "color": "#0a84ff",
+          "exerciseIds": [
+            "ex_1798743129658",
+            "ex_1798743106784",
+            "ex_1798743122768",
+            "ex_1798743134468",
+            "ex_1798743141170",
+            "ex_1798744610586_65"
+          ]
+        },
+        {
+          "id": "rt_1798743207795",
+          "name": "Pull",
+          "color": "#c70f0f",
+          "exerciseIds": [
+            "ex_1798743223313",
+            "ex_1798743229624",
+            "ex_1798743238381",
+            "ex_1798743241462",
+            "ex_1798743253715",
+            "ex_1798864246181_652",
+            "ex_1798864260136_574"
+          ]
+        },
+        {
+          "id": "rt_1798743295008",
+          "name": "Lower",
+          "color": "#ff810a",
+          "exerciseIds": [
+            "ex_1798743300529",
+            "ex_1798743318014",
+            "ex_1798743324040",
+            "ex_1798743332037",
+            "ex_1798743343419",
+            "ex_1798744658092_533",
+            "ex_1798744662558_164"
+          ]
+        }
+      ],
+      "workouts": {},
+      "profile": {
+        "heightCm": "",
+        "initialWeightKg": "",
+        "daysPerWeek": "",
+        "level": "",
+        "weeklyGainPct": ""
+      },
+      "bodyWeights": [
+        {
+          "date": "2027-01-02",
+          "weight": 23
+        }
+      ]
     };
   }
 
